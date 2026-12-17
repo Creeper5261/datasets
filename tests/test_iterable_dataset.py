@@ -3141,6 +3141,23 @@ def test_iterable_dataset_filter_table_formats(format_type, function, batch_size
     assert list(filtered_ds.with_format(None)) == [{"a": a} for a in range(6, 10)]
 
 
+@pytest.mark.parametrize("batch_size", [None, 0])
+@pytest.mark.parametrize("n, expected", [(4, [{"id": 3}]), (0, [])])
+def test_iterable_dataset_table_whole_batch(batch_size, n, expected):
+    ds = IterableDataset.from_generator(lambda: ({"id": i} for i in range(n))).with_format("arrow")
+
+    def maximum(batch):
+        return pa.table({"id": [pc.max(batch["id"]).as_py()]})
+
+    def keep_maximum(batch):
+        return pc.equal(batch["id"], pc.max(batch["id"]))
+
+    mapped = ds.map(maximum, batched=True, batch_size=batch_size)
+    filtered = ds.filter(keep_maximum, batched=True, batch_size=batch_size)
+    assert list(mapped.with_format(None)) == expected
+    assert list(filtered.with_format(None)) == expected
+
+
 def test_iterable_dataset_filter_chaining_does_not_raise() -> None:
     """Chaining two .filter() calls must not raise TypeError.
 
